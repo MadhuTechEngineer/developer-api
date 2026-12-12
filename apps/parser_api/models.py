@@ -33,6 +33,9 @@ class ParseJob(models.Model):
     status = models.CharField(choices=STATUS_CHOICES, default='PENDING', max_length=20)
     extracted_data = models.JSONField(default=dict, null=True, blank=True)
     error_message = models.TextField(blank=True, default="")
+    celery_task_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
+    retry_count = models.PositiveSmallIntegerField(default=0)
+    locked_until = models.DateTimeField(null=True, blank=True)  # Worker lease expiration to detect stuck jobs
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
