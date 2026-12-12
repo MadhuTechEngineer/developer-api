@@ -1,4 +1,7 @@
 import uuid
+import secrets
+from cryptography.fernet import Fernet
+from django.conf import settings
 from django.db import models
 
 class ParseJob(models.Model):
@@ -18,7 +21,7 @@ class ParseJob(models.Model):
         FAILED = "FAILED", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
+    user = models.ForeignKey('settings.AUTH_USER_MODEL', on_delete=models.CASCADE)
     api_key = models.ForeignKey('accounts.APIKey', on_delete=models.PROTECT, null=True, blank=True)
     idempotency_key = models.UUIDField()
     file_name = models.CharField(max_length=255)
@@ -54,11 +57,30 @@ class ParseJob(models.Model):
 
 class WebhookEndpoint(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
+    user = models.ForeignKey('settings.AUTH_USER_MODEL', on_delete=models.CASCADE)
     url = models.URLField()
     signing_secret = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @staticmethod
+    def _get_cipher() -> Fernet:
+        return Fernet(settings.WEBHOOK_ENCRYPTION_KEY.encode())
+
+    def set_signing_secret(self, raw_secret: str) -> None:
+        self.encrypted_signing_secret = self._get_cipher().encrypt(raw_secret.encode()).decode()
+
+    def get_signing_secret(self) -> str:
+        return self._get_cipher().decrypt(self.encrypted_signing_secret.encode()).decode()
+
+    @classmethod
+    def create_with_secret(cls, user, url: str):
+        """Generates a raw whsec_ secret, encrypts it at rest, and returns (instance, raw_secret_once)."""
+        raw_secret = f"whsec_{secrets.token_hex(24)}"
+        endpoint = cls(user=user, url=url)
+        endpoint.set_signing_secret(raw_secret)
+        endpoint.save()
+        return endpoint, raw_secret
 
     def __str__(self):
         return f"{self.user.username} - {self.url}"
