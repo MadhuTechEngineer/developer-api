@@ -21,7 +21,7 @@ class ParseJob(models.Model):
         FAILED = "FAILED", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey('settings.AUTH_USER_MODEL', on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     api_key = models.ForeignKey('accounts.APIKey', on_delete=models.PROTECT, null=True, blank=True)
     idempotency_key = models.UUIDField()
     file_name = models.CharField(max_length=255)
@@ -57,7 +57,7 @@ class ParseJob(models.Model):
 
 class WebhookEndpoint(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey('settings.AUTH_USER_MODEL', on_delete=models.CASCADE)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     url = models.URLField()
     signing_secret = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
