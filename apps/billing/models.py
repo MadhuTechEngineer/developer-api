@@ -26,7 +26,7 @@ class Transaction(models.Model):
     balance_after_transaction = models.PositiveBigIntegerField()
     
     money_paid = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
-    currency = models.CharField(max_length=10, null=True, blank=True)
+    currency = models.CharField(max_length=10, default="INR", blank=True)
     reference_id = models.CharField(max_length=100, unique=True, editable=False)
     created_at = models.DateTimeField(auto_now_add=True)
 
