@@ -20,7 +20,7 @@ class ParseJob(models.Model):
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
-    api_key = models.ForeignKey('accounts.ApiKey', on_delete=models.SET_NULL, null=True, blank=True)
+    api_key = models.ForeignKey('accounts.APIKey', on_delete=models.PROTECT, null=True, blank=True)
     idempotency_key = models.UUIDField()
     file_name = models.CharField(max_length=255)
     file_path = models.CharField(max_length=255)
