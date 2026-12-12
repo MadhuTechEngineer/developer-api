@@ -2,21 +2,20 @@ import uuid
 from django.db import models
 
 class ParseJob(models.Model):
-    MODE_CHOICES = [
-        ('auto', 'Auto'),
-        ('rules', 'Rules'),
-        ('zones', 'Zones'),
-    ]
-    OUTPUT_FORMAT_CHOICES = [
-        ('JSON', 'JSON'),
-        ('MARKDOWN', 'Markdown'),
-    ]
-    STATUS_CHOICES = [
-        ('PENDING', 'Pending'),
-        ('PROCESSING', 'Processing'),
-        ('COMPLETED', 'Completed'),
-        ('FAILED', 'Failed'),
-    ]
+    class Mode(models.TextChoices):
+        AUTO = "auto", "Auto"
+        RULES = "rules", "Rules"
+        ZONES = "zones", "Zones"
+
+    class OutputFormat(models.TextChoices):
+        JSON = "JSON", "JSON"
+        MARKDOWN = "MARKDOWN", "Markdown"
+
+    class Status(models.TextChoices):
+        PENDING = "PENDING", "Pending"
+        PROCESSING = "PROCESSING", "Processing"
+        COMPLETED = "COMPLETED", "Completed"
+        FAILED = "FAILED", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
@@ -25,12 +24,12 @@ class ParseJob(models.Model):
     file_name = models.CharField(max_length=255)
     file_path = models.CharField(max_length=255)
     page_count = models.PositiveIntegerField(null=True, blank=True)
-    mode = models.CharField(choices=MODE_CHOICES, default='auto', max_length=10)
-    output_format = models.CharField(choices=OUTPUT_FORMAT_CHOICES, default='JSON', max_length=10)
+    mode = models.CharField(max_length=10, choices=Mode.choices, default='auto')
+    output_format = models.CharField(max_length=10, choices=OutputFormat.choices, default=OutputFormat.JSON)
     parse_config = models.JSONField(default=dict)
     credits_reserved = models.PositiveIntegerField(default=0)
     credits_charged = models.PositiveIntegerField(default=0)
-    status = models.CharField(choices=STATUS_CHOICES, default='PENDING', max_length=20)
+    status = models.CharField( max_length=20, choices=Status.choices, default=Status.PENDING)
     extracted_data = models.JSONField(default=dict, null=True, blank=True)
     error_message = models.TextField(blank=True, default="")
     celery_task_id = models.CharField(max_length=255, blank=True, default="", db_index=True)
@@ -50,6 +49,9 @@ class ParseJob(models.Model):
             ),
         ]
 
+    def __str__(self):
+        return f"{self.file_name} - {self.status}"
+
 class WebhookEndpoint(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey('auth.User', on_delete=models.CASCADE)
@@ -58,11 +60,27 @@ class WebhookEndpoint(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self):
+        return f"{self.user.username} - {self.url}"
+
 class WebhookDelivery(models.Model):
-    end_point = models.ForeignKey(WebhookEndpoint, on_delete=models.CASCADE)
-    job = models.ForeignKey(ParseJob, on_delete=models.CASCADE)
-    attempt_count = models.SmallIntegerField(default=0)
+    endpoint = models.ForeignKey(WebhookEndpoint, on_delete=models.CASCADE, related_name="deliveries")
+    job = models.ForeignKey(ParseJob, on_delete=models.CASCADE, related_name="webhook_deliveries")
+    attempt_count = models.PositiveSmallIntegerField(default=1)
     response_status_code = models.SmallIntegerField(null=True, blank=True)
     success = models.BooleanField(default=False)
     error_details = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
+    next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["endpoint", "job", "attempt_count"],
+                name="unique_webhook_delivery_attempt",
+            ),
+        ]
+
+    def __str__(self):
+        return f"WebhookDelivery for ParseJob {self.job.id} (Attempt {self.attempt_count})"
