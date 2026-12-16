@@ -2,7 +2,9 @@ import uuid
 import secrets
 from cryptography.fernet import Fernet
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
+from urllib.parse import urlsplit
 
 class ParseJob(models.Model):
     class Mode(models.TextChoices):
@@ -55,6 +57,7 @@ class ParseJob(models.Model):
     def __str__(self):
         return f"{self.file_name} - {self.status}"
 
+
 class WebhookEndpoint(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
@@ -62,6 +65,16 @@ class WebhookEndpoint(models.Model):
     encrypted_signing_secret = models.CharField(max_length=255)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def clean(self):
+        parsed_url = urlsplit(self.url)
+        if (
+            parsed_url.scheme != "https"
+            or not parsed_url.hostname
+            or parsed_url.username
+            or parsed_url.password
+        ):
+            raise ValidationError({"url": "Webhook URLs must use HTTPS and cannot include credentials."})
 
     @staticmethod
     def _get_cipher() -> Fernet:
@@ -79,11 +92,13 @@ class WebhookEndpoint(models.Model):
         raw_secret = f"whsec_{secrets.token_hex(24)}"
         endpoint = cls(user=user, url=url)
         endpoint.set_signing_secret(raw_secret)
+        endpoint.full_clean()
         endpoint.save()
         return endpoint, raw_secret
 
     def __str__(self):
         return f"{self.user.username} - {self.url}"
+
 
 class WebhookDelivery(models.Model):
     endpoint = models.ForeignKey(WebhookEndpoint, on_delete=models.CASCADE, related_name="deliveries")
@@ -95,6 +110,7 @@ class WebhookDelivery(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True, db_index=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    locked_until = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [
